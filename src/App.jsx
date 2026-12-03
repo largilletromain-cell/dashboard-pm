@@ -1755,6 +1755,7 @@ export default function App(){
   const [fTPrj,setFTPrj]=useState(""); const [fTSt,setFTSt]=useState(""); const [fTSite,setFTSite]=useState("");
   const [sortKey,setSortKey]=useState(""); const [sortDir,setSortDir]=useState("asc");
   const [showArchived,setShowArchived]=useState(false);
+  const [closedGroups,setClosedGroups]=useState({"Terminé":true});
   const [pModal,setPModal]=useState(null); const [tModal,setTModal]=useState(null);
   const [gantt,setGantt]=useState(false); const [pilotsModal,setPilotsModal]=useState(false); const [reportModal,setReportModal]=useState(false); const [reunionModal,setReunionModal]=useState(false); const [changePwdModal,setChangePwdModal]=useState(false);
   const [reportDateFrom,setReportDateFrom]=useState(()=>{const d=new Date(TODAY);d.setMonth(d.getMonth()-3);return d.toISOString().split("T")[0];});
@@ -1841,6 +1842,12 @@ export default function App(){
 
   const fp=applySort(projects.filter(p=>(showArchived||!p.archived)&&(!fSt||p.status===fSt)&&(!fPil||p.pilot===fPil)&&(!fSite||p.site===fSite)),sortKey,sortDir);
   const ft=applySort(tasks.filter(t=>(showArchived||!t.archived)&&(!fTPrj||t.project_id===Number(fTPrj))&&(!fTSt||t.status===fTSt)&&(!fPil||(t.pilot===fPil||t.pilot2===fPil))&&(!fTSite||t.site===fTSite)),sortKey,sortDir);
+  const siteCols=sites.filter(n=>!fSite||n===fSite).map(n=>({name:n,items:fp.filter(p=>p.site===n)}));
+  const orphanP=fp.filter(p=>!sites.includes(p.site)&&(!fSite||p.site===fSite));
+  if(orphanP.length)siteCols.push({name:"Sans centre",items:orphanP});
+  const STATUS_ORDER=["En cours","Bloqué","En attente","Terminé"];
+  const taskGroups=[...STATUS_ORDER,...Array.from(new Set(ft.map(t=>t.status))).filter(s=>!STATUS_ORDER.includes(s))]
+    .map(s=>({name:s,items:ft.filter(t=>t.status===s)})).filter(g=>g.items.length>0);
   const archPN=projects.filter(p=>p.archived).length, archTN=tasks.filter(t=>t.archived).length;
   const activeN=projects.filter(p=>p.status!=="Terminé").length;
   const odN=tasks.filter(t=>isOD(t.deadline,t.status)).length;
@@ -2453,7 +2460,15 @@ export default function App(){
 
       {view==="projects"&&<div>
         {fp.length===0&&<p style={{color:"#888",fontSize:13}}>Aucun projet.</p>}
-        {fp.map(p=>{
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(380px,1fr))",alignItems:"start"}}>
+        {siteCols.map((col,ci)=>(
+          <div key={col.name} style={{minWidth:0,padding:ci===0?"0 14px 0 0":"0 0 0 14px",borderLeft:ci===0?"none":"2px solid #c9d6ea"}}>
+            <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:10,paddingBottom:6,borderBottom:"2px solid #1a6bbf"}}>
+              <Badge label={col.name} c={SIC[col.name]||{bg:"#eee",tx:"#555"}}/>
+              <span style={{fontSize:11,color:"#666"}}>{col.items.length} projet{col.items.length>1?"s":""}</span>
+            </div>
+            {col.items.length===0&&<p style={{color:"#aaa",fontSize:12,fontStyle:"italic"}}>Aucun projet dans ce centre.</p>}
+        {col.items.map(p=>{
           const tc=tasks.filter(t=>t.project_id===p.id).length;
           const prog=calcProgress(p.id,tasks);
           const od=isOD(p.deadline,p.status);
@@ -2487,11 +2502,24 @@ export default function App(){
             </div>
           );
         })}
+          </div>
+        ))}
+        </div>
       </div>}
 
       {view==="tasks"&&<div>
         {ft.length===0&&<p style={{color:"#888",fontSize:13}}>Aucune tâche.</p>}
-        {ft.map(t=>{
+        {taskGroups.map(g=>{
+          const closed=!!closedGroups[g.name];
+          const sc=SC[g.name]||{bg:"#eee",tx:"#333"};
+          return(
+          <div key={g.name} style={{marginBottom:12}}>
+            <div onClick={()=>setClosedGroups(o=>({...o,[g.name]:!o[g.name]}))} style={{display:"flex",alignItems:"center",gap:8,cursor:"pointer",padding:"6px 8px",background:"#f4f7fc",borderLeft:"4px solid "+sc.tx,borderRadius:6,marginBottom:closed?0:8,userSelect:"none"}}>
+              <span style={{width:18,height:18,display:"inline-flex",alignItems:"center",justifyContent:"center",border:"1px solid #999",borderRadius:4,fontSize:14,lineHeight:1,fontWeight:700,color:"#444",background:"#fff"}}>{closed?"+":"−"}</span>
+              <Badge label={g.name} c={sc}/>
+              <span style={{fontSize:11,color:"#666"}}>{g.items.length} tâche{g.items.length>1?"s":""}</span>
+            </div>
+            {!closed&&g.items.map(t=>{
           const prj=projects.find(p=>p.id===t.project_id),od=isOD(t.deadline,t.status);
           return(
             <div key={t.id} style={{background:t.archived?"#f4f4f4":"#fff",border:"1px solid "+(od?"#f09595":"#e0e0e0"),borderRadius:8,padding:"9px 12px",marginBottom:7,opacity:t.archived?0.7:1}}>
@@ -2517,6 +2545,9 @@ export default function App(){
               </div>
               {t.notes&&<div style={{fontSize:11,color:"#555",background:"#fffbee",border:"1px solid #f0e68c",borderRadius:5,padding:"4px 9px",whiteSpace:"pre-wrap"}}>📝 {t.notes}</div>}
             </div>
+          );
+        })}
+          </div>
           );
         })}
       </div>}
